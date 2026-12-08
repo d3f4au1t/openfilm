@@ -64,8 +64,9 @@ const PART_JOIN_S = 2;
 const MAX_SIDE = 4096;
 /** Changing how copies are made makes new ones (3: a VP9's or an HEVC's alpha was not seen, and its copy was without it;
     4: the encoder put frame times on a grid of its frame rate, so footage whose frames are not on it (30.3 a second, as
-    screen and meeting recordings are) had nearly every frame moved, by up to a frame: the one next to it was shown). */
-const VERSION = 4;
+    screen and meeting recordings are) had nearly every frame moved, by up to a frame: the one next to it was shown;
+    5: a remuxed VP9 could have an opaque copy when ffprobe returned its alpha tag in upper case). */
+const VERSION = 5;
 /** Changing how graded copies are made makes new ones (2: HDR footage turned into SDR before its grade). */
 const GRADED_VERSION = 2;
 /** The table each kind of HDR footage is turned into SDR with, before its grade (as the browser shows it). */
@@ -91,11 +92,11 @@ const ALPHA_ENTRIES = 'pix_fmt,view_ids_available:stream_tags=alpha_mode';
  * QuickTime Animation…), beside its picture as a VP9's is (its `alpha_mode` tag), or as a second layer, as Apple's HEVC
  * with alpha has it, its pixel format plain yuv420p (ffprobe 7.1 and later list the layers; a spatial video's second
  * view counts too, and is left alone the same way). An older ffprobe ignores the entry it does not know.
- * @param {{ pix_fmt?: string, view_ids_available?: string, tags?: { alpha_mode?: string } }} stream
+ * @param {{ pix_fmt?: string, view_ids_available?: string, tags?: Record<string, string> }} stream
  */
 export function hasAlpha(stream) {
   return /^(yuva|rgba|bgra|argb|abgr|gbrap|ya)/.test(String(stream.pix_fmt))
-    || stream.tags?.alpha_mode === '1'
+    || Object.entries(stream.tags ?? {}).some(([name, value]) => name.toLowerCase() === 'alpha_mode' && value === '1')
     || String(stream.view_ids_available ?? '').includes(',');
 }
 

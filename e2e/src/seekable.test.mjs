@@ -699,11 +699,11 @@ test('a video clip without --of-lut gets the same copy as ever, named as ever, a
        compose.mjs) needs no copy */
     await render([dir], { out: join(dir, 'out.mp4'), workers: 1, silent: true, straight: false, onProgress() {} });
     const stat = statSync(file);
-    const named = `${hash(Buffer.from(`4\0${file}\0${stat.size}\0${stat.mtimeMs}`))}.mp4`;
+    const named = `${hash(Buffer.from(`5\0${file}\0${stat.size}\0${stat.mtimeMs}`))}.mp4`;
     assert.deepEqual(kept(join(dir, '.openfilm/cache/seek')).filter((f) => !f.includes('.part') && !asIsCopy(f)), [named]);
     assert.equal(madeCopy(file, dir), join(dir, '.openfilm/cache/seek', named));
     /* the render said the copy it played is used, and of what; then it swept the folder, where nothing was old */
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, '.openfilm/cache/seek', `${named}.used`), 'utf8')), { v: 4, file, size: stat.size, mtimeMs: stat.mtimeMs });
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, '.openfilm/cache/seek', `${named}.used`), 'utf8')), { v: 5, file, size: stat.size, mtimeMs: stat.mtimeMs });
     assert.equal(existsSync(join(dir, '.openfilm/cache/seek/.swept')), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -719,7 +719,7 @@ test('a copy says what it is a copy of; the one of a file changed since is swept
     clip(file, 120);
     const was = statSync(file);
     const first = /** @type {string} */ ((await seekableCopies([file], dir)).get(file));
-    assert.deepEqual(JSON.parse(readFileSync(`${first}.used`, 'utf8')), { v: 4, file, size: was.size, mtimeMs: was.mtimeMs });
+    assert.deepEqual(JSON.parse(readFileSync(`${first}.used`, 'utf8')), { v: 5, file, size: was.size, mtimeMs: was.mtimeMs });
     const known = signature(first);
     assert.equal(madeCopy(file, dir), first);
     assert.equal(signature(first), known, 'said to be used, the copy is as a resumed render knows it');
@@ -758,7 +758,7 @@ test('a graded copy says its file and its LUTs: the one of a LUT changed in plac
     const first = /** @type {string} */ ((await gradedCopies([{ file, luts: [lut] }], dir)).get(before));
     const source = statSync(file), look = statSync(lut);
     assert.deepEqual(JSON.parse(readFileSync(`${first}.used`, 'utf8')),
-      { v: 4, file, size: source.size, mtimeMs: source.mtimeMs, luts: [{ file: lut, size: look.size, mtimeMs: look.mtimeMs }] });
+      { v: 5, file, size: source.size, mtimeMs: source.mtimeMs, luts: [{ file: lut, size: look.size, mtimeMs: look.mtimeMs }] });
     /* the preview asks for it by its key alone: used, and what it is a copy of stays written */
     assert.equal(gradedCopy(dir, before), first);
     assert.equal(JSON.parse(readFileSync(`${first}.used`, 'utf8')).file, file);
@@ -897,7 +897,7 @@ test('a copy shown as it is has its file\'s packets at their times, says sRGB\'s
     assert.equal((await asIsCopies([bt709], dir)).get(bt709), copy);
     assert.equal(statSync(copy).mtimeMs, made);
     const stat = statSync(bt709);
-    assert.deepEqual(JSON.parse(readFileSync(`${copy}.used`, 'utf8')), { v: 4, file: bt709, size: stat.size, mtimeMs: stat.mtimeMs, asIs: 2 });
+    assert.deepEqual(JSON.parse(readFileSync(`${copy}.used`, 'utf8')), { v: 5, file: bt709, size: stat.size, mtimeMs: stat.mtimeMs, asIs: 2 });
     /* a video the browser is given as its copy (one that seeks fast): that copy is what is shown as it is */
     const slow = join(dir, 'slow.mp4');
     clip(slow, 120);
@@ -1077,7 +1077,7 @@ test('a long video the film plays parts of is shown as it is from a copy of thos
     assert.equal((await asIsCopies([file], dir, { played })).get(file), copy);
     assert.equal(statSync(copy).mtimeMs, made);
     const stat = statSync(file);
-    assert.deepEqual(JSON.parse(readFileSync(`${copy}.used`, 'utf8')), { v: 4, file, size: stat.size, mtimeMs: stat.mtimeMs, asIs: 2, partial: true });
+    assert.deepEqual(JSON.parse(readFileSync(`${copy}.used`, 'utf8')), { v: 5, file, size: stat.size, mtimeMs: stat.mtimeMs, asIs: 2, partial: true });
     /* the file seeks slowly: given its copy of those parts to seek in, the film is shown that copy as it is, and the
        file, which the film's other pages alone are given, gets no copy */
     const seekCopy = /** @type {string} */ ((await seekableCopies([file], dir, { played })).get(file));
