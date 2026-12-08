@@ -82,6 +82,8 @@ test('an alpha is seen in a pixel format, beside a VP9\'s picture, and as an HEV
   assert.equal(hasAlpha({ pix_fmt: 'yuva444p12le' }), true, 'ProRes 4444');
   assert.equal(hasAlpha({ pix_fmt: 'argb' }), true, 'QuickTime Animation');
   assert.equal(hasAlpha({ pix_fmt: 'yuv420p', tags: { alpha_mode: '1' } }), true, 'VP9 with its alpha');
+  assert.equal(hasAlpha({ pix_fmt: 'yuv420p', tags: { ALPHA_MODE: '1' } }), true, 'a remuxed VP9');
+  assert.equal(hasAlpha({ pix_fmt: 'yuv420p', tags: { Alpha_Mode: '0' } }), false, 'the tag can also say there is no alpha');
   assert.equal(hasAlpha({ pix_fmt: 'yuv420p', view_ids_available: '0,0', tags: {} }), true, "Apple's HEVC with alpha");
   assert.equal(hasAlpha({ pix_fmt: 'yuv420p', view_ids_available: '', tags: {} }), false, 'HEVC without');
   assert.equal(hasAlpha({ pix_fmt: 'yuv420p' }), false, 'an older ffprobe, H.264');
@@ -95,10 +97,20 @@ test('a VP9 with an alpha and key frames far apart keeps its alpha: it gets no c
       '-c:v', 'libvpx-vp9', '-pix_fmt', format === 'rgba' ? 'yuva420p' : 'yuv420p', '-g', '120', '-deadline', 'realtime', '-cpu-used', '8', join(dir, name)]);
     webm('alpha.webm', 'rgba');
     webm('opaque.webm', 'yuv420p');
+    const remuxed = join(dir, 'remuxed.webm');
+    execFileSync('ffmpeg', ['-v', 'error', '-i', join(dir, 'alpha.webm'), '-c', 'copy', remuxed]);
+    assert.equal(await slowSeeking(remuxed), null, 'remuxing keeps the alpha');
     assert.equal(await slowSeeking(join(dir, 'alpha.webm')), null);
     assert.ok(await slowSeeking(join(dir, 'opaque.webm')), 'the same without an alpha seeks slowly');
     assert.equal(await copyNeed(join(dir, 'alpha.webm'), { plays: async () => true }), null);
-    const copies = await seekableCopies([join(dir, 'alpha.webm'), join(dir, 'opaque.webm')], dir, { plays: async () => true });
+    /* Before the alpha tag was read regardless of case, a render could have left an opaque copy here. */
+    const stat = statSync(remuxed);
+    const oldKey = hash(Buffer.from(`4\0${remuxed}\0${stat.size}\0${stat.mtimeMs}`));
+    const seek = join(dir, '.openfilm/cache/seek');
+    mkdirSync(seek, { recursive: true });
+    writeFileSync(join(seek, `${oldKey}.mp4`), '');
+    assert.equal(madeCopy(remuxed, dir), null, 'the preview ignores the old opaque copy');
+    const copies = await seekableCopies([join(dir, 'alpha.webm'), remuxed, join(dir, 'opaque.webm')], dir, { plays: async () => true });
     assert.deepEqual([...copies.keys()], [join(dir, 'opaque.webm')]);
     assert.equal(madeCopy(join(dir, 'alpha.webm'), dir), null, 'a page asking for it is served it as it is');
   } finally {
