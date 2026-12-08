@@ -113,6 +113,13 @@ test('a VP9 with an alpha and key frames far apart keeps its alpha: it gets no c
     const copies = await seekableCopies([join(dir, 'alpha.webm'), remuxed, join(dir, 'opaque.webm')], dir, { plays: async () => true });
     assert.deepEqual([...copies.keys()], [join(dir, 'opaque.webm')]);
     assert.equal(madeCopy(join(dir, 'alpha.webm'), dir), null, 'a page asking for it is served it as it is');
+
+    const luts = [cube(join(dir, 'identity.cube'), 2, (r, g, b) => [r, g, b])];
+    const graded = (await gradedCopies([{ file: remuxed, luts }], dir)).get(gradeKey(remuxed, luts));
+    assert.ok(graded, 'made a graded copy');
+    const [alpha] = execFileSync('ffmpeg', ['-v', 'error', '-c:v', 'libvpx-vp9', '-i', graded,
+      '-vf', 'alphaextract,crop=1:1', '-frames:v', '1', '-f', 'rawvideo', '-']);
+    assert.ok(Math.abs(alpha - 127) <= 2, `the graded overlay stays half-transparent (alpha ${alpha})`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
