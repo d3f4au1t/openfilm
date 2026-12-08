@@ -2,4 +2,4 @@
 "openfilm": patch
 ---
 
-Transparent VP9 WebM overlays keep their background visible after remuxing, including in projects that already cached an opaque copy.
+Remuxed VP9 WebM overlays stay transparent in exports, even after a color grade or when an earlier export cached an opaque copy.

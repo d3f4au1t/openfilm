@@ -354,7 +354,7 @@ export async function seekableCopies(files, root, { signal, plays, slow = true, 
  * What a copy is made as (copyNeed): its frame rate and size (`scaled` when smaller than the video's), its alpha; a
  * graded one (gradeNeed) also the LUTs, by their names in the copy's folder (a 1D one `oneD`), and the matrix its
  * picture is read into RGB with; a copy of some parts of a long video (copyNeed) the parts, and the video's length.
- * @typedef {{ fps: number, w: number, h: number, alpha: boolean, scaled?: true, luts?: { name: string, oneD: boolean }[], matrix?: string, hdr?: 'hlg' | 'pq' | null, range?: { from: number, to: number }, parts?: [number, number][], seconds?: number }} CopyNeed
+ * @typedef {{ fps: number, w: number, h: number, alpha: boolean, alphaDecoder?: string, scaled?: true, luts?: { name: string, oneD: boolean }[], matrix?: string, hdr?: 'hlg' | 'pq' | null, range?: { from: number, to: number }, parts?: [number, number][], seconds?: number }} CopyNeed
  * `hdr`: the footage is HDR of that kind, turned into SDR (HDR_TABLES) before its LUTs
  */
 
@@ -442,7 +442,8 @@ async function makeCopy(file, out, need, signal, fine = false) {
     if (need.parts) return encodeParts(coding, decoding, chip);
     /* a part of the file (need.range): from its first second, its picture starting at 0 */
     const trim = need.range ? ['-ss', String(need.range.from), '-t', String(need.range.to - need.range.from)] : [];
-    await encode([...decoding, ...trim, '-i', file], coding, part, chip, graded ? { cwd: dirname(out) } : {});
+    const inputDecoder = need.alphaDecoder ? ['-c:v', need.alphaDecoder] : decoding;
+    await encode([...inputDecoder, ...trim, '-i', file], coding, part, chip, graded ? { cwd: dirname(out) } : {});
   };
   /* the parts of a long file (need.parts): each encoded with its own frames' times (writeParts); the join copied */
   const encodeParts = (/** @type {string[]} */ coding, /** @type {string[]} */ decoding, /** @type {boolean} */ chip) =>
@@ -644,18 +645,22 @@ function gradeNote({ file, luts }) {
 async function gradeNeed(file) {
   let info;
   try {
-    info = JSON.parse(await probe(file, ['-select_streams', 'v:0', '-show_entries', `stream=width,height,avg_frame_rate,color_space,color_transfer,${ALPHA_ENTRIES}`, '-of', 'json']));
+    info = JSON.parse(await probe(file, ['-select_streams', 'v:0', '-show_entries', `stream=codec_name,width,height,avg_frame_rate,color_space,color_transfer,${ALPHA_ENTRIES}`, '-of', 'json']));
   } catch { return null; }
   const stream = info.streams?.[0];
   const w = Number(stream?.width), h = Number(stream?.height);
   if (!(w > 0 && h > 0)) return null;
   const [n, d] = String(stream.avg_frame_rate).split('/').map(Number);
   const fit = MAX_SIDE / Math.max(w, h);
+  const alpha = hasAlpha(stream);
+  /* Only the libvpx decoders read the alpha plane of a VP8 or VP9 WebM. */
+  const vpxDecoder = stream.codec_name === 'vp9' ? 'libvpx-vp9' : stream.codec_name === 'vp8' ? 'libvpx' : undefined;
   const even = (/** @type {number} */ side) => Math.max(2, Math.round((side * fit) / 2) * 2);
   return {
     fps: n > 0 && d > 0 ? n / d : 30,
     ...(fit < 1 ? { w: even(w), h: even(h), scaled: /** @type {const} */ (true) } : { w, h }),
-    alpha: hasAlpha(stream),
+    alpha,
+    alphaDecoder: alpha ? vpxDecoder : undefined,
     matrix: !stream.color_space || stream.color_space === 'unknown' ? 'bt709' : 'auto',
     hdr: hdrKind(stream.color_transfer),
   };
